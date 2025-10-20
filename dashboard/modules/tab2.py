@@ -2,16 +2,67 @@ from shiny import ui, render, reactive
 import pandas as pd
 
 tab_ui = ui.page_fluid(
-    ui.h2("품질관리팀 탭"),
-    ui.p("아래 버튼으로 데이터 스트리밍을 제어할 수 있습니다."),
-    ui.row(
-        ui.column(4, ui.input_action_button("tab2_start_btn", "▶ 시작", class_="btn btn-success w-100")),
-        ui.column(4, ui.input_action_button("tab2_stop_btn", "⏸ 정지", class_="btn btn-warning w-100")),
-        ui.column(4, ui.input_action_button("tab2_reset_btn", "🔁 리셋", class_="btn btn-danger w-100")),
+    ui.div(
+        # 헤더
+        ui.div(
+            ui.h2(
+                ui.HTML('<i class="fa-solid fa-clipboard-check"></i>'),
+                "품질관리팀",
+            ),
+            ui.p("품질 데이터 모니터링 및 분석"),
+            class_="tab-header",
+        ),
+        
+        ui.div(class_="divider"),
+        
+        # 제어 버튼
+        ui.div(
+            ui.div(
+                ui.input_action_button(
+                    "tab2_start_btn", 
+                    ui.HTML('<i class="fa-solid fa-play"></i> 시작'),
+                    class_="btn-enhanced btn-start w-100"
+                ),
+                class_="col-12 col-md-4",
+            ),
+            ui.div(
+                ui.input_action_button(
+                    "tab2_stop_btn", 
+                    ui.HTML('<i class="fa-solid fa-pause"></i> 정지'),
+                    class_="btn-enhanced btn-stop w-100"
+                ),
+                class_="col-12 col-md-4",
+            ),
+            ui.div(
+                ui.input_action_button(
+                    "tab2_reset_btn", 
+                    ui.HTML('<i class="fa-solid fa-rotate-right"></i> 리셋'),
+                    class_="btn-enhanced btn-reset w-100"
+                ),
+                class_="col-12 col-md-4",
+            ),
+            class_="row control-buttons",
+        ),
+        
+        # 진행 상태
+        ui.div(
+            ui.output_ui("tab2_progress_text"),
+            class_="progress-card",
+        ),
+        
+        # DataGrid
+        ui.div(
+            ui.div(
+                ui.HTML('<i class="fa-solid fa-table"></i>'),
+                "실시간 데이터 (최근 10행)",
+                class_="datagrid-header",
+            ),
+            ui.output_data_frame("tab2_table_realtime"),
+            class_="datagrid-container",
+        ),
+        
+        class_="main-content-card tab-qc",  # ✅ tab-qc 클래스 (빨간색 테마)
     ),
-    ui.hr(),
-    ui.output_text("tab2_progress_text"),
-    ui.output_table("tab2_table_realtime"),
 )
 
 def tab_server(input, output, session, streamer, shared_df, streaming_active):
@@ -36,20 +87,61 @@ def tab_server(input, output, session, streamer, shared_df, streaming_active):
         streaming_active.set(False)
 
     @output
-    @render.text
+    @render.ui
     def tab2_progress_text():
         status = streaming_active.get()
         _ = shared_df.get()
-        status_text = "진행 중" if status else "정지"
-        return f"상태: {status_text} | 진행률: {streamer.progress():.1f}%"
+        
+        if status:
+            icon = '<i class="fa-solid fa-circle-play"></i>'
+            status_text = "진행 중"
+        else:
+            icon = '<i class="fa-solid fa-circle-pause"></i>'
+            status_text = "정지"
+        
+        progress = streamer.progress()
+        
+        return ui.div(
+            ui.HTML(
+                f'{icon} 상태: {status_text} | 진행률: {progress:.1f}%'
+            ),
+            class_="progress-text",
+        )
 
     @output
-    @render.table
+    @render.data_frame
     def tab2_table_realtime():
         df = shared_df.get()
         
+        # 데이터가 없을 때
         if df.empty:
-            return pd.DataFrame({"메시지": ["데이터를 불러오는 중..."]})
+            empty_df = pd.DataFrame({
+                "메시지": ["⏳ 데이터를 불러오는 중..."] + [""] * 9
+            })
+            return render.DataGrid(
+                empty_df,
+                height="500px",
+                width="100%",
+                filters=False,
+                row_selection_mode="none",
+            )
         
-        result = df.tail(10).drop(columns=['line', 'name', 'mold_name'], errors='ignore')
-        return result
+        # 최근 10행 추출
+        result = df.tail(10).drop(columns=['line', 'name', 'mold_name'], errors='ignore').copy()
+        
+        # 10행 미만이면 빈 행으로 채우기
+        if len(result) < 10:
+            padding_rows = 10 - len(result)
+            padding = pd.DataFrame(
+                [[None] * len(result.columns)] * padding_rows,
+                columns=result.columns
+            )
+            result = pd.concat([result, padding], ignore_index=True)
+        
+        return render.DataGrid(
+            result,
+            height="500px",
+            width="100%",
+            filters=False,
+            row_selection_mode="none",
+        )

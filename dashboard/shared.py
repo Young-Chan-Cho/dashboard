@@ -6,7 +6,9 @@ import time
 
 class RealTimeStreamer:
     def __init__(self):
-        csv_path = Path(r"C:\\Users\\an100\\OneDrive\\바탕 화면\\Casting-Process-Realtime-Data-Control-Project\\data\\test.csv")
+        # ✅ 상대 경로 사용
+        BASE_DIR = Path(__file__).resolve().parents[1]
+        csv_path = BASE_DIR / "data" / "test.csv"
 
         if not csv_path.exists():
             raise FileNotFoundError(f"CSV 파일을 찾을 수 없습니다: {csv_path}")
@@ -28,7 +30,7 @@ class RealTimeStreamer:
         self._thread = None
         self._stop_event = threading.Event()
         self._lock = threading.Lock()
-        self._last_update_timestamp = 0  # ✅ 마지막 업데이트 시간 추적
+        self._last_update_timestamp = 0
 
     def _background_update_loop(self):
         """정확한 1초 간격으로 데이터 진행"""
@@ -42,7 +44,7 @@ class RealTimeStreamer:
                 with self._lock:
                     if self.is_running and self.current_index < len(self.full_data):
                         self.current_index += 1
-                        self._last_update_timestamp = now  # ✅ 업데이트 시간 기록
+                        self._last_update_timestamp = now
                 
                 next_update_time = now + self.interval_sec
             
